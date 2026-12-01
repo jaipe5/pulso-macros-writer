@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pulso Macros Writer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#070a16;color:#f4f6ff;font:16px system-ui}main{max-width:1060px;margin:auto;padding:16px}header,.hud,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(26px,5vw,46px);margin:0;letter-spacing:-.06em}strong,.accent{color:#71ffe7}.hud{margin:10px 0;font:700 15px monospace}progress{width:100%;height:8px;display:block;accent-color:#70ffdf;margin-bottom:10px}.stage{position:relative;min-height:400px;height:clamp(400px,65vh,640px);overflow:hidden;border:1px solid #384166;border-radius:20px;background:#12142e}canvas{width:100%;height:100%;display:block}.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:14px;background:#080b1bc2;overflow:auto}.overlay[hidden]{display:none}.panel{width:min(100%,520px);border:1px solid #505d89;background:#10152bf5;border-radius:18px;padding:clamp(14px,4vw,30px);box-shadow:0 12px 50px #0008}h2{font-size:clamp(23px,5vw,42px);line-height:1.04;margin:8px 0 12px}p{line-height:1.45;margin:8px 0 14px}button{font:700 16px system-ui;cursor:pointer;border:1px solid #526184;border-radius:10px;padding:10px 14px;color:#f4f6ff;background:#1a2442;touch-action:manipulation}button:hover{border-color:#71ffe7}button:focus-visible{outline:3px solid #ffe083;outline-offset:3px}button.primary{color:#08141c;background:#71ffe7;border-color:#71ffe7}.answers{display:grid;gap:6px;margin-bottom:8px}.answers button{text-align:left}.controls{margin-top:12px;justify-content:center}.controls button{min-width:100px}.hint{text-align:center;color:#bdc7e9;font-size:14px;margin:10px 0}.bad{color:#ff95b4}.good{color:#71ffe7}
+</style>
+<main><header><h1>PULSO <strong>MACROS</strong></h1><button id="pause" disabled>Pausa</button></header>
+<div class="hud"><span id="sector"></span><span id="shield"></span><span id="points"></span></div><progress id="progress" max="1" value="0" aria-label="Progreso del sector"></progress>
+<div class="stage"><canvas id="view" aria-label="Pista espacial de tres carriles"></canvas><div class="overlay" id="overlay"><div class="panel" id="panel"></div></div></div>
+<div class="controls"><button id="left">← Izquierda</button><button id="right">Derecha →</button></div><p class="hint">Usa las flechas o los botones. Esquiva las barreras rosas y recoge los chips verdes.</p></main>
+<script>
+const byId=id=>document.getElementById(id);
+const canvas=byId('view'), ctx=canvas.getContext('2d'), overlay=byId('overlay'), panel=byId('panel');
+const names=['Grabar macros','Aplicar formato','Resolver incidencias'];
+const bank=[
+[
+['¿Para qué sirve una macro?','Para repetir una secuencia de acciones automáticamente','Para guardar un documento como imagen','Para cambiar el idioma de todo el sistema','Una macro reúne instrucciones que puedes volver a ejecutar.'],
+['Quieres justificar un párrafo cuando pulses una combinación de teclas. ¿Qué operación grabarías?','Aplicar la alineación justificada','Insertar una tabla en blanco','Cambiar los márgenes de la página','La alineación pertenece al párrafo. Los márgenes pertenecen a la página.'],
+['¿Cuándo pulsas Detener grabación?','Cuando has terminado las acciones que quieres repetir','Antes de aplicar el formato que quieres grabar','Después de cerrar Writer','Solo se registran las acciones compatibles realizadas durante la grabación.'],
+['¿Qué opción inicia el registro de acciones?','Herramientas → Macros → Grabar macro','Archivo → Exportar','Editar → Buscar','El menú Macros contiene la orden de grabación si la función está habilitada.'],
+['¿Qué nombre describe mejor una macro que justifica párrafos?','JustificarParrafos','DocumentoUno','PruebaFinal','Un nombre descriptivo ayuda a reconocer qué tarea automatiza.'],
+['¿Qué haces tras detener la grabación?','Eliges dónde guardar la macro y le das un nombre','Vuelves a escribir el documento','Guardas una captura para poder ejecutarla','La macro debe quedar guardada con un nombre para que puedas localizarla.'],
+['¿Qué diferencia hay entre grabar y ejecutar?','Grabar registra acciones y ejecutar las repite','Grabar elimina acciones y ejecutar las recupera','Las dos opciones crean una macro nueva','Grabar prepara la macro. Ejecutarla aplica las instrucciones ya guardadas.'],
+['¿En qué momento conviene probar una macro recién grabada?','En un párrafo de prueba antes de usarla en el documento final','Solo una vez cerrado Writer','Al seleccionar la carpeta de descarga','Una prueba con otro párrafo permite detectar errores antes de aplicar cambios reales.'],
+['¿Qué tarea es una buena candidata para una macro?','Aplicar varias acciones de formato idénticas a muchos textos','Decidir qué idea es la más importante de cada texto','Poner una nota según criterios que cambian en cada caso','Las macros sirven especialmente para acciones repetidas con instrucciones claras.'],
+['¿Qué opción buscarías para usar una macro grabada?','Ejecutar macro','Grabar macro','Exportar directamente a PDF','Ejecutar macro permite elegir una macro guardada y ponerla en marcha.']
+],[
+['Si no ves Grabar macro, ¿qué opción revisarías primero?','Herramientas → Opciones → LibreOffice → Avanzadas','Formato → Estilo de página','Insertar → Encabezado y pie','La grabación de macros se puede habilitar en las opciones avanzadas de LibreOffice.'],
+['¿Por qué conviene usar el teclado para seleccionar texto durante la grabación?','El grabador tiene limitaciones con las selecciones hechas con el ratón','Writer solo acepta formato si se usa el teclado','El ratón cambia el idioma del documento','Algunas órdenes del ratón se pueden grabar. La selección de texto con el ratón está entre las limitaciones del grabador.'],
+['Quieres justificar solo el párrafo actual. ¿Qué haces antes de ejecutar la macro que aplica la alineación?','Colocas el cursor dentro de ese párrafo','Seleccionas todas las páginas','Abres el diálogo de impresión','La alineación se aplica al párrafo donde está el cursor si no hay una selección que abarque otros párrafos.'],
+['La macro debe justificar tres párrafos consecutivos. ¿Cómo preparas el texto?','Seleccionas los tres párrafos antes de ejecutarla','Pones el cursor en el primer párrafo y cierras el documento','Seleccionas el título de la ventana','La selección permite que una orden de alineación afecte a varios párrafos.'],
+['Quieres aplicar negrita únicamente a una palabra. ¿Qué preparas antes de ejecutar la macro?','Seleccionas la palabra','Cambias los márgenes','Seleccionas el número de página','La negrita es un formato de carácter. Selecciona el texto que quieres cambiar.'],
+['¿Qué opción permite ejecutar una macro con un atajo?','Asignarle una combinación en la configuración del teclado','Aumentar el zoom de la página','Renombrar el documento con la combinación','La personalización del teclado permite asociar una combinación disponible a una macro.'],
+['Para usar una macro en varios documentos de tu perfil, ¿dónde puedes guardarla?','En Mis macros','En la papelera','En el portapapeles','Mis macros guarda la macro en tu perfil de LibreOffice para usarla en distintos documentos.'],
+['Grabaste el color rojo por error. ¿Qué harías para obtener la práctica prevista?','Volver a grabar la secuencia con el color correcto y probarla','Cambiar el nombre sin tocar las acciones','Exportar el texto a PDF','El nombre describe la macro. Para cambiar el resultado debes corregir las acciones que ejecuta.'],
+['¿Qué secuencia prepara una macro para justificar texto?','Iniciar grabación, aplicar Justificado, detener y guardar','Aplicar Justificado, cerrar Writer e iniciar la grabación','Detener la grabación, aplicar Justificado e iniciar otra vez','La orden de formato debe ejecutarse mientras el grabador está activo.'],
+['¿Qué ventaja tiene seleccionar el texto antes de ejecutar una macro de formato?','Puedes aplicar la misma acción a una selección diferente cada vez','La macro elige por sí sola el texto más importante','La selección guarda el documento de manera automática','Separar la selección de la acción permite reutilizar la macro con otros textos.']
+],[
+['Una macro justifica todo el documento. Solo debía cambiar un párrafo. ¿Qué revisarías primero?','Si grabaste una orden de seleccionar todo','Si el documento tiene un nombre corto','Si el zoom supera el 100 %','Una selección grabada puede ampliar el alcance de la orden de formato.'],
+['La macro inserta siempre la palabra «Informe» aunque querías cambiar solo el formato. ¿Qué pasó?','Escribiste esa palabra durante la grabación','El nombre del archivo incluye una vocal','La orden Justificado crea automáticamente un título','Si la escritura quedó registrada, la macro repite ese texto en cada ejecución.'],
+['Grabaste una selección con el ratón y la macro no la repite como esperabas. ¿Qué probarías?','Seleccionar antes de ejecutar o repetir la grabación usando el teclado','Cambiar a la vista de impresión','Aumentar el tamaño de letra antes de guardar','El grabador tiene limitaciones con las selecciones hechas con el ratón.'],
+['Una macro aparece en Mis macros. Envías solo el documento a un compañero. ¿Qué ocurrirá con esa macro?','Sigue en tu perfil de LibreOffice','Se copia automáticamente al correo','Se convierte en un comentario del documento','Una macro guardada en Mis macros pertenece a tu perfil. El documento es un archivo separado.'],
+['Recibes un documento desconocido que pide habilitar macros. ¿Qué haces?','Mantienes bloqueadas las macros y compruebas el origen','Habilitas todas las macros para ver qué hacen','Desactivas permanentemente la seguridad de LibreOffice','Las macros ejecutan instrucciones. Comprueba el origen antes de permitir su ejecución.'],
+['Quieres comprobar si una macro de formato afecta solo al texto elegido. ¿Qué prueba es mejor?','Ejecutarla en una copia con dos párrafos y comparar ambos','Cambiar la fuente del menú de Writer','Verificar que el nombre de la macro contiene un número','Con dos párrafos puedes comprobar si el cambio alcanza al seleccionado y si el otro conserva su formato.'],
+['Una macro guarda un formato de informe que el equipo necesita modificar cada semana. ¿Qué documentarías?','Qué acciones repite y sobre qué texto se aplica','El color del icono de Writer','La hora a la que se instaló LibreOffice','Documentar las acciones y su alcance facilita probarla y actualizarla.'],
+['¿Qué comprobarías si un atajo de la macro abre otra función?','Qué acción tiene asignada esa combinación en la configuración del teclado','Si cambia el margen inferior al imprimir','Si el documento tiene una tabla al final','Una combinación puede estar asignada a otra orden. Revisa las asignaciones antes de cambiarla.'],
+['Grabaste una macro que negrita y centra un título. ¿Qué diferencia debes comprobar?','La negrita afecta al texto y el centrado al párrafo','Ambas acciones cambian el ancho de la página','El centrado solo afecta a la primera letra','La negrita es formato de carácter. Centrar es una alineación de párrafo.'],
+['Writer aplica el formato esperado al primer párrafo pero falla con un texto diferente. ¿Cuál es la prueba más directa?','Repetir en una copia y revisar qué selecciona la macro antes de aplicar el formato','Cambiar el fondo del escritorio','Guardar el documento con un nombre más corto','Comprueba si la selección grabada depende de una posición o de una longitud fija.']
+]];
+const duration=18;
+const perSector=3;
+let round=[],question=0,firstTry=0,missed=false;
+function shuffle(items){
+ const result=[...items];
+ for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]]}
+ return result;
+}
+let mode='intro',index=0,shield=3,score=0,lane=0,ship=0,time=0,next=0,objects=[],flash=0,last=0;
+const stars=Array.from({length:110},(_,i)=>[(i*131%991)/991,(i*307%953)/953,1+i%3]);
+function updateHud(){
+ byId('sector').textContent=names[index]+' · '+(index+1)+'/3';
+ byId('shield').textContent='Escudo '+shield+'/3';
+ byId('points').textContent=score+' puntos';
+ byId('progress').value=time/duration;
+ byId('pause').disabled=!['run','paused'].includes(mode);
+ byId('pause').textContent=mode==='paused'?'Reanudar':'Pausa';
+}
+function card(html,label,action){
+ overlay.hidden=false;panel.innerHTML=html;
+ const button=document.createElement('button');button.className='primary';button.textContent=label;button.onclick=action;panel.append(button);button.focus();updateHud();
+}
+function reset(){
+ round=bank.map(group=>shuffle(group).slice(0,perSector));firstTry=0;index=0;shield=3;score=0;startSector();
+}
+function startSector(){
+ question=0;missed=false;time=0;next=.45;lane=0;ship=0;objects=[];flash=0;mode='run';overlay.hidden=true;byId('pause').focus();updateHud();
+}
+function end(win){
+ mode='end';
+ card('<p class="accent">PUNTUACIÓN · '+score+'</p><h2>'+(win?'Control de la nave recuperado':'Escudo agotado')+'</h2><p>'+(win?'Has cruzado los tres sectores. Aciertos al primer intento: '+firstTry+'/9.':'Cambia de carril antes de que las barreras lleguen a tu nave.')+'</p>','Volver a jugar',reset);
+}
+function gate(){
+ mode='quiz';overlay.hidden=false;
+ const [prompt,correct,...rest]=round[index][question];
+ const explanation=rest.pop();
+ panel.innerHTML='<p class="accent">'+names[index]+' · Pregunta '+(index*perSector+question+1)+'/9</p><h2>Puerta de acceso</h2><p>'+prompt+'</p><div class="answers"></div>';
+ const answers=panel.querySelector('.answers');
+ shuffle([correct,...rest]).forEach(value=>{
+  const button=document.createElement('button');button.textContent=value;answers.append(button);
+  button.onclick=()=>{
+   if(value!==correct){
+    missed=true;
+    card('<h2 class="bad">Revisa la respuesta</h2><p>'+explanation+'</p>','Volver a responder',gate);
+    return;
+   }
+   score+=missed?50:150;
+   if(!missed)firstTry++;
+   const lastQuestion=question===perSector-1;
+   card('<h2 class="good">Respuesta correcta</h2><p>'+explanation+'</p>',lastQuestion?(index===2?'Ver resultado':'Siguiente sector'):'Siguiente pregunta',()=>{
+    missed=false;
+    if(!lastQuestion){question++;gate();return}
+    if(index===2){end(true);return}
+    index++;startSector();
+   });
+  };
+ });
+ answers.firstElementChild.focus();updateHud();
+}
+function move(step){if(mode==='run')lane=Math.max(-1,Math.min(1,lane+step))}
+function pause(){
+ if(mode==='run'){
+  mode='paused';card('<h2>En pausa</h2><p>Tu nave queda en el mismo punto del sector.</p>','Reanudar',pause);
+ }else if(mode==='paused'){mode='run';overlay.hidden=true;byId('pause').focus();updateHud()}
+}
+byId('pause').onclick=pause;byId('left').onclick=()=>move(-1);byId('right').onclick=()=>move(1);
+addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){if(mode==='run'){e.preventDefault();if(!e.repeat)move(e.key==='ArrowLeft'?-1:1)}}
+ if(e.key==='Escape'||e.key.toLowerCase()==='p'){if(!e.repeat)pause()}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='run')pause()});
+function tick(dt){
+ time=Math.min(duration,time+dt);
+ ship+=(lane-ship)*Math.min(1,dt*15);
+ flash=Math.max(0,flash-dt);
+ const travel=2.3-index*.27;
+ if(time>=next&&next+travel<duration-.2){
+  const danger=Math.floor(Math.random()*3)-1;
+  const reward=((danger+1+1+Math.floor(Math.random()*2))%3)-1;
+  objects.push({lane:danger,born:next,chip:false},{lane:reward,born:next,chip:true});
+  next+=1.38-index*.20;
+ }
+ for(const item of objects){
+  item.z=(time-item.born)/travel;
+  if(item.z<1||item.hit)continue;
+  item.hit=true;
+  if(Math.abs(ship-item.lane)>.43)continue;
+  if(item.chip)score+=25;
+  else{shield--;flash=.25;if(shield===0){end(false);return}}
+ }
+ objects=objects.filter(o=>o.z<1.10);
+ if(time>=duration)gate();
+ updateHud();
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
+ if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)}
+ ctx.setTransform(ratio,0,0,ratio,0,0);
+ const cx=w/2,horizon=h*.29,base=h*.83,spread=Math.min(w*.24,172);
+ const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#090d29');sky.addColorStop(.46,'#312052');sky.addColorStop(1,'#080e23');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+ for(const [x,y,size] of stars){ctx.fillStyle=size===3?'#7ce4ea':'#b8b8dc';ctx.fillRect(x*w,y*h*.62,size*.63,size*.63)}
+ const halo=ctx.createRadialGradient(cx,horizon,8,cx,horizon,Math.min(w,h)*.43);
+ halo.addColorStop(0,'#ff679a80');halo.addColorStop(1,'#b52e8a00');ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<34;i++){
+  const x=i*w/34,height=13+(i*61%74);
+  ctx.fillStyle='#10142e';ctx.fillRect(x,horizon+22-height,w/37,height);
+  ctx.fillStyle=i%3?'#6482ac':'#f08ca9';ctx.fillRect(x+4,horizon+28-height,2,7);
+ }
+ const depth=z=>Math.max(0,z)**2;
+ const xy=(l,z)=>[cx+l*spread*(.09+.91*depth(z)),horizon+(base-horizon)*depth(z)];
+ const line=(a,b,color,width)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()};
+ for(const l of [-1.5,-.5,.5,1.5])line(xy(l,0),xy(l,1.19),Math.abs(l)>1?'#67fbeac0':'#766acf',2);
+ for(let i=0;i<15;i++){const z=(i/14+time*.53)%1.19;line(xy(-1.5,z),xy(1.5,z),'#5f86be57',1)}
+ for(const item of [...objects].sort((a,b)=>a.z-b.z)){
+  if(item.hit||item.z<0)continue;
+  const [x,y]=xy(item.lane,item.z),size=(.18+.82*depth(item.z))*Math.min(37,spread*.40);
+  ctx.save();ctx.translate(x,y);ctx.shadowBlur=15;ctx.shadowColor=item.chip?'#74ffe1':'#ff2494';ctx.fillStyle=item.chip?'#7bffe2':'#ff4c94';
+  if(item.chip){ctx.rotate(Math.PI/4);ctx.fillRect(-size*.37,-size*.37,size*.74,size*.74);ctx.fillStyle='#163a45';ctx.fillRect(-size*.18,-size*.18,size*.36,size*.36)}
+  else{ctx.fillRect(-size,-size*.83,size*2,size*.94);ctx.fillStyle='#38143c';for(let j=-1;j<=1;j++)ctx.fillRect(j*size*.55-size*.09,-size*.68,size*.18,size*.62)}
+  ctx.restore();
+ }
+ const [x,y]=xy(ship,1);
+ ctx.save();ctx.translate(x,y);ctx.shadowBlur=23;ctx.shadowColor='#65fff0';
+ ctx.fillStyle='#56eaff';ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(27,18);ctx.lineTo(8,12);ctx.lineTo(0,26);ctx.lineTo(-8,12);ctx.lineTo(-27,18);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#183f72';ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(6,7);ctx.lineTo(-6,7);ctx.closePath();ctx.fill();ctx.restore();
+ if(flash>0){ctx.strokeStyle='#ff4d92';ctx.lineWidth=10;ctx.strokeRect(0,0,w,h)}
+}
+function frame(now){
+ const dt=Math.min(.04,(now-last)/1000);last=now;
+ if(mode==='run')tick(dt);
+ draw();requestAnimationFrame(frame);
+}
+card('<p class="accent">APLICACIONES OFIMÁTICAS · 1.º SMR</p><h2>Recupera el control de la nave</h2><p>Pilota por tres sectores, recoge chips de energía y responde tres preguntas por sector para abrir las puertas. Tienes tres cargas de escudo. Cada partida elige 9 preguntas de un banco de 30.</p>','Iniciar misión',reset);
+requestAnimationFrame(frame);
+</script>
+</html>
